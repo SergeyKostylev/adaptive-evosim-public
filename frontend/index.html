@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adaptive EvoSim</title>
+<link rel="stylesheet" href="css/theme.css">
+<!-- Chart.js — точна версія з cdnjs (§10.1); без нього графіки аналітики показують підказку -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+<div id="js-error" hidden></div>
+
+<header>
+  <div class="brand">Adaptive <span>EvoSim</span></div>
+  <nav>
+    <button data-tab="editor" class="active">Конструктор</button>
+    <button data-tab="simulation">Симуляція</button>
+    <button data-tab="analytics">Аналітика</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="badge" id="project-saved" title="Стан конструктора у experiments/editor/">не збережено</div>
+  <div class="badge" id="api-badge">Сервер: …</div>
+</header>
+
+<main>
+  <!-- ================= КОНСТРУКТОР ================= -->
+  <section class="tab active" id="tab-editor">
+    <aside class="sidebar">
+
+      <div class="group">
+        <h3>Інструмент</h3>
+        <div class="tools">
+          <button data-tool="creature" class="active">Істота</button>
+          <button data-tool="predator">Хижак</button>
+          <button data-tool="scene">Сцена</button>
+        </div>
+        <p class="small muted" style="margin:8px 0 0">«Істота» й «Хижак» — окремі сутності;
+          «Сцена» — світ: перешкоди, маршрути патрулювання та точки появи популяції.
+          Комбінуються вони на вкладці «Симуляція».</p>
+      </div>
+
+      <!-- Тіло -->
+      <div class="group" data-panel="creature">
+        <h3>Центральне тіло</h3>
+        <div class="row">
+          <label for="body-shape">Форма</label>
+          <select id="body-shape" title="body.shape">
+            <option value="circle">коло</option>
+            <option value="polygon">полігон</option>
+          </select>
+        </div>
+        <div data-when-shape="circle">
+          <div class="row"><label title="body.radius">Радіус <b class="mono" id="body-radius-v">0.80</b></label>
+            <input type="range" id="body-radius" min="0.3" max="1.5" step="0.01" value="0.8"></div>
+        </div>
+        <div data-when-shape="polygon">
+          <p class="small muted">Клікай по полотну: 3–8 вершин опуклого полігона (центр = центр мас істоти).</p>
+          <div class="btns">
+            <button id="poly-start">Малювати полігон</button>
+            <button id="poly-finish">Завершити</button>
+            <button id="poly-cancel" class="danger">Скасувати</button>
+          </div>
+        </div>
+        <div class="row"><label title="body.density">Густина <b class="mono" id="body-density-v">1.00</b></label>
+          <input type="range" id="body-density" min="0.5" max="3" step="0.01" value="1"></div>
+        <div class="row"><label for="creature-name" title="name">Назва істоти</label>
+          <input type="text" id="creature-name" value="swimmer-v1"></div>
+      </div>
+
+      <!-- Кінцівки -->
+      <div class="group" data-panel="creature">
+        <h3>Кінцівки (<span id="limb-count">0</span>/6)</h3>
+        <p class="small muted">Клік по вільному периметру тіла додає кінцівку; клік по наявній точці
+          кріплення вибирає її. <b>Ctrl/⌘ + клік</b> — додати до вибраних, <b>Shift + клік</b> у списку —
+          діапазон. Зміни застосовуються до всіх вибраних кінцівок.</p>
+        <div class="btns">
+          <button id="limb-add" class="primary">+ Кінцівка</button>
+        </div>
+        <div class="btns" style="margin-top:6px">
+          <button id="limb-select-all">Вибрати всі</button>
+          <button id="limb-select-none">Зняти вибір</button>
+        </div>
+        <ul class="list" id="limb-list"></ul>
+        <p class="small ok mono" id="limb-sel-info">Кінцівку не вибрано</p>
+        <div id="limb-form" hidden>
+          <hr>
+          <div class="row"><label title="attach_angle — кут точки кріплення на периметрі">Кут кріплення
+            <b class="mono" id="limb-attach-v">0°</b></label>
+            <input type="range" id="limb-attach" min="-3.1416" max="3.1416" step="0.0001" value="0"></div>
+          <div class="row"><label title="rest_angle — базова орієнтація кінцівки">Нейтральний кут
+            <b class="mono" id="limb-rest-v">0°</b></label>
+            <input type="range" id="limb-rest" min="-3.1416" max="3.1416" step="0.0001" value="0"></div>
+          <p class="small muted">Діапазони руху суглобів: <span class="mono" id="limb-range">—</span></p>
+          <div class="btns">
+            <button id="seg-add">+ сегмент</button>
+            <button id="limb-del" class="danger">Видалити кінцівку</button>
+          </div>
+          <ul class="list" id="seg-list"></ul>
+          <div id="seg-form" hidden>
+            <hr>
+            <div class="row"><label title="length">Довжина</label>
+              <input type="number" id="seg-length" min="0.3" max="2" step="0.01"></div>
+            <div class="row"><label title="width">Ширина</label>
+              <input type="number" id="seg-width" min="0.05" max="0.4" step="0.01"></div>
+            <div class="row"><label title="density">Густина</label>
+              <input type="number" id="seg-density" min="0.5" max="3" step="0.01"></div>
+            <div class="row"><label title="joint.angle_min, рад">Кут min, рад
+              <b class="mono" id="seg-amin-deg">—</b></label>
+              <input type="number" id="seg-amin" min="-2.5" max="0" step="0.01"></div>
+            <div class="row"><label title="joint.angle_max, рад">Кут max, рад
+              <b class="mono" id="seg-amax-deg">—</b></label>
+              <input type="number" id="seg-amax" min="0" max="2.5" step="0.01"></div>
+            <div class="row"><label title="joint.motor_torque">Момент мотора</label>
+              <input type="number" id="seg-torque" min="10" max="500" step="1"></div>
+            <p class="small muted mono" id="seg-range">—</p>
+            <div class="btns"><button id="seg-del" class="danger">Видалити сегмент</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Сцена -->
+      <div class="group" data-panel="scene">
+        <h3>Що розставляємо</h3>
+        <div class="tools" style="grid-template-columns:repeat(3,1fr)">
+          <button data-scene="obstacle" class="active">Перешкоди</button>
+          <button data-scene="route">Маршрути</button>
+          <button data-scene="spawn">Точки появи</button>
+        </div>
+      </div>
+
+      <!-- Сцена → маршрути патрулювання -->
+      <div class="group" data-panel="scene" data-scene="route">
+        <h3>Маршрути хижаків (<span id="route-count">0</span>/8)</h3>
+        <p class="small muted">Маршрут — це тільки шлях патрулювання: клік по полотну
+          додає точку (потрібно ≥2). Якого саме хижака по ньому запустити, обирається
+          у «Симуляції»; на полотні показано поточного з режиму «Хижак».</p>
+        <div class="btns">
+          <button id="route-add" class="primary">+ Маршрут</button>
+          <button id="route-del" class="danger">Видалити</button>
+        </div>
+        <ul class="list" id="route-list"></ul>
+        <div id="route-form" hidden>
+          <hr>
+          <div class="row">
+            <label for="route-enabled" title="enabled">Активний</label>
+            <input type="checkbox" id="route-enabled" checked style="flex:none">
+          </div>
+          <ul class="list" id="route-wp-list"></ul>
+          <div class="btns"><button id="route-clear" class="danger">Очистити маршрут</button></div>
+        </div>
+      </div>
+
+      <!-- Сцена → точки появи -->
+      <div class="group" data-panel="scene" data-scene="spawn">
+        <h3>Точки появи (<span id="spawn-count">0</span>/16)</h3>
+        <p class="small muted">Де з'являється популяція. Кілька точок = різні стартові
+          позиції для епізодів однієї особини (§7.3).</p>
+        <ul class="list" id="spawn-list"></ul>
+        <div id="spawn-form" hidden>
+          <hr>
+          <div class="row"><label title="spawns[].angle">Поворот <b class="mono" id="spawn-angle-v">0°</b></label>
+            <input type="range" id="spawn-angle" min="-3.1416" max="3.1416" step="0.0001" value="0"></div>
+          <div class="row"><label title="spawns[].position">Позиція</label>
+            <span class="mono small" id="spawn-pos">—</span></div>
+          <div class="row"><label title="spawns[].label">Підпис</label>
+            <input type="text" id="spawn-label" maxlength="64"></div>
+          <div class="btns"><button id="spawn-del" class="danger">Видалити точку</button></div>
+        </div>
+      </div>
+
+      <!-- Перешкоди -->
+      <div class="group" data-panel="scene" data-scene="obstacle">
+        <h3>Перешкоди (<span id="obs-count">0</span>)</h3>
+        <div class="row">
+          <label for="obs-type">Тип</label>
+          <select id="obs-type" title="obstacles[].type">
+            <option value="static_polygon">статичний полігон</option>
+            <option value="static_circle">статичне коло</option>
+            <option value="moving_polygon">рухомий полігон</option>
+          </select>
+        </div>
+        <div class="row scene-obs" data-when-obs="moving_polygon"><label title="period">Період, с</label>
+          <input type="number" id="obs-period" min="0.5" max="60" step="0.5" value="12"></div>
+        <div class="row scene-obs" data-when-obs="moving_polygon"><label title="phase">Фаза, рад</label>
+          <input type="number" id="obs-phase" min="-6.2832" max="6.2832" step="0.01" value="0"></div>
+        <div class="btns">
+          <button id="obs-finish">Завершити фігуру</button>
+          <button id="obs-cancel" class="danger">Скасувати</button>
+        </div>
+        <ul class="list" id="obs-list"></ul>
+        <div class="btns"><button id="obs-del" class="danger">Видалити вибрану</button></div>
+      </div>
+
+      <!-- Хижак як сутність -->
+      <div class="group" data-panel="predator">
+        <h3>Параметри хижака</h3>
+        <p class="small muted">Це сутність без прив'язки до світу: маршрут патрулювання
+          малюється у «Сцені». Зберігай у бібліотеку — список над полотном.</p>
+        <div class="row">
+          <label for="pred-enabled" title="enabled">Увімкнений</label>
+          <input type="checkbox" id="pred-enabled" checked style="flex:none">
+        </div>
+        <div class="row"><label title="r_body — радіус тіла (§8.1)">Розмір (радіус)
+          <b class="mono" id="pred-rbody-v">0.80</b></label>
+          <input type="range" id="pred-rbody" min="0.2" max="3" step="0.05" value="0.8"></div>
+        <div class="row"><label title="v_patrol">Швидк. патруля <b class="mono" id="pred-vpatrol-v">0.50</b></label>
+          <input type="range" id="pred-vpatrol" min="0.1" max="8" step="0.05" value="0.5"></div>
+        <div class="row"><label title="v_chase">Швидк. погоні <b class="mono" id="pred-vchase-v">0.90</b></label>
+          <input type="range" id="pred-vchase" min="0.1" max="12" step="0.05" value="0.9"></div>
+        <div class="row"><label title="r_detect">Радіус виявлення <b class="mono" id="pred-rdetect-v">8.00</b></label>
+          <input type="range" id="pred-rdetect" min="1" max="25" step="0.1" value="8"></div>
+        <div class="row"><label title="r_aura">Аура, радіус <b class="mono" id="pred-raura-v">5.00</b></label>
+          <input type="range" id="pred-raura" min="0.5" max="20" step="0.1" value="5"></div>
+        <div class="row"><label title="r_catch">Радіус спіймання <b class="mono" id="pred-rcatch-v">1.00</b></label>
+          <input type="range" id="pred-rcatch" min="0.2" max="5" step="0.1" value="1"></div>
+        <div class="row"><label for="pred-name" title="назва у бібліотеці">Назва</label>
+          <input type="text" id="pred-name" maxlength="64" value="хижак-1"></div>
+        <div class="btns">
+          <button id="pred-validate">Перевірити</button>
+          <button id="pred-save-lib" class="primary">Зберегти хижака</button>
+        </div>
+        <p class="small muted" style="margin:6px 0 0">Зберігається <b>лише хижак</b> — у свою бібліотеку.</p>
+        <p class="small mono" id="pred-dirty" style="margin:4px 0 0"></p>
+        <p class="small" id="pred-warn" style="margin:6px 0 0"></p>
+      </div>
+
+      <!-- Морфологія: перевірка (лише в режимі «Істота») -->
+      <div class="group" data-panel="creature">
+        <h3>Істота: перевірка та збереження</h3>
+        <div class="btns">
+          <button id="btn-validate">Перевірити</button>
+          <button id="creature-save-lib" class="primary">Зберегти істоту</button>
+        </div>
+        <div class="btns" style="margin-top:6px">
+          <button id="btn-test-swim" title="POST /api/preview {source:'demo'} — поточна чернетка на тестовій синусоїді">
+            Тест-заплив (чернетка)</button>
+        </div>
+        <p class="small muted" style="margin:6px 0 0">Зберігається <b>лише істота</b> — у свою
+          бібліотеку, під назвою з поля «Назва істоти». Хижак і сцена мають власні кнопки.</p>
+        <p class="small mono" id="creature-dirty" style="margin:4px 0 0"></p>
+        <div class="kv" id="validate-kv" style="margin-top:8px">
+          <span>суглобів</span><span id="v-joints">—</span>
+          <span>входів мережі</span><span id="v-nin">—</span>
+          <span>розмір геному</span><span id="v-genome">—</span>
+          <span>хеш морфології</span><span id="v-hash">—</span>
+        </div>
+      </div>
+
+      <!-- Сцена: збереження (симетрично до істоти й хижака) -->
+      <div class="group" data-panel="scene">
+        <h3>Сцена: збереження</h3>
+        <div class="row">
+          <label for="scene-name" title="назва у бібліотеці">Назва сцени</label>
+          <input type="text" id="scene-name" maxlength="64" value="сцена-1">
+        </div>
+        <div class="btns">
+          <button id="scene-save-lib" class="primary">Зберегти сцену</button>
+        </div>
+        <p class="small muted" style="margin:6px 0 0">Зберігається <b>лише сцена</b> — у свою
+          бібліотеку. Увесь список збережених сцен, створення нової та видалення —
+          у випадаючому списку над полотном.</p>
+        <p class="small mono" id="scene-dirty" style="margin:4px 0 0"></p>
+      </div>
+
+      <!-- Повідомлення редактора (валідація, збереження, завантаження).
+           Робочий стан зберігається автоматично — окремої панелі для цього
+           немає: точки збереження — кнопки в панелях самих сутностей. -->
+      <div id="validate-msg" class="small" style="margin-bottom:var(--gap)"></div>
+
+      <div class="group">
+        <h3>Вигляд</h3>
+        <div class="btns">
+          <button id="view-reset">Скинути камеру</button>
+          <button id="view-grid" class="active">Сітка</button>
+        </div>
+        <p class="small muted" style="margin-bottom:0">Переміщення: права кнопка або Shift+ЛКМ.
+          Масштаб: колесо мишки.</p>
+      </div>
+
+    </aside>
+
+    <div class="canvas-wrap">
+      <canvas id="editor-canvas"></canvas>
+
+      <!-- Бібліотека істот: випадаючий список прямо над полем -->
+      <div class="canvas-top" id="creature-lib">
+        <button id="lib-toggle" title="Збережені істоти">
+          <canvas id="lib-current-thumb" width="30" height="30"></canvas>
+          <span id="lib-current-name" class="mono">swimmer-v1</span>
+          <span id="lib-count" class="muted small">0</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <div class="dropdown" id="lib-menu" hidden>
+          <div class="row" style="margin-bottom:8px">
+            <input type="text" id="lib-save-name" maxlength="64" placeholder="назва істоти">
+            <button id="lib-save" class="primary" style="flex:none">Зберегти</button>
+          </div>
+          <ul class="list" id="lib-list"></ul>
+        </div>
+      </div>
+      <div class="statusbar">
+        <span class="hint" id="hint">Інструмент: тіло</span>
+        <span class="spacer"></span>
+        <span id="cursor">x 0.00  y 0.00</span>
+        <span id="zoom">×1.00</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= СИМУЛЯЦІЯ ================= -->
+  <section class="tab" id="tab-simulation">
+    <aside class="sidebar">
+      <div class="group">
+        <h3>Складові експерименту</h3>
+        <p class="small muted">Редактор готує сутності окремо; тут вони поєднуються
+          і «запікаються» копіями в конфіг прогону (§11).</p>
+        <div class="row"><label>Істота</label>
+          <div class="picker" id="pick-creature"></div></div>
+        <div class="row"><label>Сцена</label>
+          <div class="picker" id="pick-scene"></div></div>
+        <div class="row"><label title="застосовується до маршрутів без власного хижака">Хижак</label>
+          <div class="picker" id="pick-predator"></div></div>
+        <div class="btns"><button id="sim-refresh">Оновити списки</button></div>
+        <p class="small mono" id="sim-summary" style="margin:8px 0 0">—</p>
+      </div>
+      <div class="group" data-collapsible="ga">
+        <h3>Параметри генетичного алгоритму</h3>
+        <div class="row"><label title="name">Назва прогону</label><input type="text" id="ga-name" value="exp-baseline-01"></div>
+        <div class="row"><label title="seed — відтворюваність прогону">Сід</label><input type="number" id="ga-seed" value="42" min="0" step="1"></div>
+        <div class="row"><label title="ga.population">Популяція</label><input type="number" id="ga-population" value="100" min="4" step="1"></div>
+        <div class="row"><label title="ga.generations">Поколінь</label><input type="number" id="ga-generations" value="200" min="1" step="1"></div>
+        <div class="row"><label title="ga.elitism">Елітизм</label><input type="number" id="ga-elitism" value="2" min="0" step="1"></div>
+        <div class="row"><label title="ga.tournament_k">Розмір турніру</label><input type="number" id="ga-tournament_k" value="3" min="2" step="1"></div>
+        <div class="row"><label title="ga.p_crossover">Ймовірність кросовера</label><input type="number" id="ga-p_crossover" value="0.9" min="0" max="1" step="0.01"></div>
+        <div class="row"><label title="ga.p_mutation">Ймовірність мутації</label><input type="number" id="ga-p_mutation" value="0.05" min="0" max="1" step="0.01"></div>
+        <div class="row"><label title="ga.mutation_sigma">Сигма мутації</label><input type="number" id="ga-mutation_sigma" value="0.15" min="0.001" step="0.01"></div>
+        <div class="row"><label title="ga.episodes_per_individual">Епізодів на особину</label><input type="number" id="ga-episodes_per_individual" value="2" min="1" max="10" step="1"></div>
+        <div class="row"><label title="ga.episode_seconds">Тривалість епізоду, с</label><input type="number" id="ga-episode_seconds" value="30" min="1" step="1"></div>
+        <div class="row">
+          <label for="ga-shared_scenarios" title="ga.shared_scenarios — усі особини покоління проходять ті самі сценарії (фази хижаків), §6.2; без цього відбір нагороджує удачу">Спільні сценарії в поколінні</label>
+          <input type="checkbox" id="ga-shared_scenarios" checked style="flex:none">
+        </div>
+        <div class="row">
+          <label for="ga-scene_rotation" title="ga.scene_rotation — у кожному епізоді вся сцена повертається навколо центру світу на випадковий кут, §6.2; безпечного напрямку «на карті» немає, тож тікати доводиться за сенсорами">Поворот сцени на епізод</label>
+          <input type="checkbox" id="ga-scene_rotation" style="flex:none">
+        </div>
+      </div>
+      <div class="group" data-collapsible="fitness">
+        <h3>Ваги фітнес-функції</h3>
+        <div class="row"><label title="fitness_weights.survival — компонент S">Виживання</label><input type="number" id="fw-survival" value="3" min="0" step="0.1"></div>
+        <div class="row"><label title="fitness_weights.distance — компонент D">Дистанція</label><input type="number" id="fw-distance" value="1.5" min="0" step="0.1"></div>
+        <div class="row"><label title="fitness_weights.danger — компонент G_aura">Небезпека (аура)</label><input type="number" id="fw-danger" value="2" min="0" step="0.1"></div>
+        <div class="row"><label title="fitness_weights.collision — компонент C">Колізії</label><input type="number" id="fw-collision" value="1" min="0" step="0.1"></div>
+        <div class="row"><label title="fitness_weights.passivity — компонент Pas">Пасивність</label><input type="number" id="fw-passivity" value="1" min="0" step="0.1"></div>
+        <div class="row"><label title="fitness_weights.energy — компонент E_n">Енергія</label><input type="number" id="fw-energy" value="0.3" min="0" step="0.1"></div>
+      </div>
+      <div class="group">
+        <h3>Керування</h3>
+        <div class="btns">
+          <button id="sim-start" class="primary" disabled>Старт</button>
+          <button id="sim-pause" disabled>Пауза</button>
+          <button id="sim-resume" disabled>Продовжити</button>
+          <button id="sim-stop" disabled>Стоп</button>
+        </div>
+        <div class="btns" style="margin-top:6px">
+          <button id="sim-cancel" class="danger" disabled title="DELETE /api/experiments/{run_id} — зупинити (якщо йде) і видалити прогін з experiments/runs/; архівні прогони (git) не видаляються">Скасувати й видалити прогін</button>
+        </div>
+        <p class="small muted" id="train-msg" style="margin-bottom:0">Навчання бере вибрані вище
+          збережені сутності й параметри з цієї панелі.</p>
+      </div>
+    </aside>
+    <div class="canvas-wrap">
+      <canvas id="sim-canvas"></canvas>
+
+      <div class="countdown" id="live-countdown" hidden aria-live="assertive"></div>
+      <div class="canvas-top" id="sim-hud">
+        <div class="hud-row" id="live-controls">
+          <div class="hud-seg" id="live-mode" role="tablist" title="Що показувати наживо: поточну сцену й навчання або будь-який збережений прогін">
+            <button type="button" data-mode="scene" class="active" aria-pressed="true">Сцена</button>
+            <button type="button" data-mode="run" aria-pressed="false">Прогін</button>
+          </div>
+          <span class="hud-group" id="live-mode-scene">
+            <button id="live-start" title="POST /api/preview — епізод із тестовою синусоїдою (§2.4)">Тест-заплив</button>
+            <button id="live-best" disabled title="POST /api/preview {source:'best'} — рекорд прогону за весь час; навчання не зупиняється">Найкраща особина</button>
+            <button id="live-train" disabled title="Перемикач Headless ↔ Live: POST /api/preview {source:'live_training'} — найкраща особина останнього покоління, оновлюється на кожному колі; вимкнення навчання не зупиняє">Наживо</button>
+          </span>
+          <span class="hud-group" id="live-mode-run" hidden>
+            <div class="run-picker" id="live-run">
+              <button type="button" id="live-run-btn" title="Вибери прогін — він стане на полотно на перший кадр; ▶ — пуск. Чемпіон, якщо його обрано, інакше рекорд"><span class="name">— вибери прогін —</span><span class="chev">▾</span></button>
+              <div class="runs run-menu" id="live-run-menu" hidden></div>
+            </div>
+          </span>
+          <span class="spacer"></span>
+          <button id="live-pause" class="icon" disabled aria-label="Пуск" title="Пуск — спершу вибери, що показувати">▶</button>
+          <button id="live-stop" class="icon" disabled aria-label="Зупинити" title="Зупинити перегляд (DELETE /api/preview)">⏹</button>
+          <select id="live-timer" title="Таймер: ▶ спершу запускає відлік, після нього епізод рушає (для запису відео)">
+            <option value="0" selected>⏱ —</option>
+            <option value="3">⏱ 3 с</option>
+            <option value="5">⏱ 5 с</option>
+          </select>
+          <select id="live-speed" title="speed — множник темпу відтворення">
+            <option value="0.25">×0.25</option>
+            <option value="0.5">×0.5</option>
+            <option value="1" selected>×1</option>
+            <option value="2">×2</option>
+            <option value="4">×4</option>
+          </select>
+          <button id="live-follow" class="icon" aria-label="За істотою" title="Камера за істотою">◎</button>
+          <button id="sim-fit" class="icon" aria-label="Вписати" title="Вписати світ у вікно">⤢</button>
+        </div>
+        <div class="hud-row" id="live-hud" hidden>
+          <span class="mono" id="hud-state">зупинено</span>
+          <span class="muted small" id="hud-run"></span>
+          <span class="mono" id="live-t">t 0.0 с</span>
+          <span class="mono" id="live-disp">зміщення 0.00</span>
+          <span class="mono" id="live-speed-v">|v| 0.00</span>
+          <span class="mono" id="live-fit" title="fitness_running і компоненти §7.1: S, D, G_aura, C, Pas, E_n">F —</span>
+          <span class="mono" id="live-pred" title="стан FSM хижака (§8.1) і сенсор аури (§4.2)" hidden></span>
+          <span class="mono muted" id="live-episode">епізод 1</span>
+          <span class="spacer"></span>
+          <span class="small muted" id="live-conn">канал: —</span>
+        </div>
+      </div>
+
+      <div class="statusbar">
+        <span class="hint" id="sim-status-line">—</span>
+        <span class="spacer"></span>
+        <span id="sim-warn" class="warn"></span>
+      </div>
+    </div>
+
+    <aside class="sidebar" style="width:360px; border-left:1px solid var(--border); border-right:0">
+      <div class="group">
+        <h3>Стан симуляції</h3>
+        <div class="kv">
+          <span>стан</span><span id="st-state">—</span>
+          <span>прогін</span><span id="st-run">—</span>
+          <span>покоління</span><span id="st-gen">—</span>
+          <span>режим</span><span id="st-mode">—</span>
+          <span title="elapsed_s — час навчання без пауз">час навчання</span><span id="st-elapsed">—</span>
+        </div>
+        <div class="progress" id="st-progress" hidden title="generation / ga.generations; час — за середнім eval_seconds останніх 10 поколінь">
+          <div class="bar"><i id="st-progress-bar"></i></div>
+          <div class="small muted" id="st-progress-text"></div>
+        </div>
+      </div>
+      <div class="group">
+        <h3>Навчання</h3>
+        <canvas id="fit-chart" class="chart" title="найкращий (м'ятний) і середній (синій) фітнес по поколіннях"></canvas>
+        <div class="legend">
+          <span title="best_fitness — рекорд популяції; не спадає, бо елітизм переносить найкращих без змін"><i class="swatch" style="background:var(--accent)"></i>найкращий фітнес у поколінні</span>
+          <span title="avg_fitness — середнє по всій популяції; росте, коли вдалі гени поширюються"><i class="swatch" style="background:var(--accent-2)"></i>середній фітнес популяції</span>
+        </div>
+        <div class="kv" style="margin-top:6px">
+          <span>найкращий F</span><span id="tr-best">—</span>
+          <span>середній F</span><span id="tr-avg">—</span>
+          <span title="diversity, §6.2">різноманіття</span><span id="tr-div">—</span>
+          <span title="caught_top10 / caught_all, §9.6 — частка епізодів, що закінчились спійманням">спіймано: топ-10 / усі</span><span id="tr-caught">—</span>
+          <span title="eval_seconds">оцінка покоління</span><span id="tr-eval">—</span>
+          <span title="sim_fps_equivalent — фізичних кроків за секунду, усі процеси разом">кроків / с</span><span id="tr-fps">—</span>
+        </div>
+      </div>
+      <div class="group">
+        <h3>Що буде еволюціонувати</h3>
+        <div class="kv">
+          <span>суглобів</span><span id="sim-joints">—</span>
+          <span>входів мережі</span><span id="sim-nin">—</span>
+          <span>розмір геному</span><span id="sim-genome">—</span>
+          <span>сим-секунд / покоління</span><span id="sim-cost">—</span>
+        </div>
+        <p class="small muted" style="margin:8px 0 0">«Тест-заплив» запускає епізод
+          із контролером-синусоїдою (§2.4) — це базова лінія, з якою порівнюється
+          навчена істота. «Найкраща особина» показує рекорд поточного прогону й
+          сама підхоплює новий на початку кожного кола епізоду.</p>
+      </div>
+      <div class="group" style="flex:1; min-height:0">
+        <h3>Конфігурація прогону</h3>
+        <details id="exp-details">
+          <summary class="small muted" style="cursor:pointer; margin-bottom:6px">
+            Показати JSON (тіло запиту POST /api/simulation/start)
+          </summary>
+          <div class="btns" style="margin-bottom:6px">
+            <button id="exp-copy">Копіювати</button>
+          </div>
+          <pre class="out" id="exp-json">—</pre>
+        </details>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ================= АНАЛІТИКА ================= -->
+  <section class="tab" id="tab-analytics">
+    <aside class="sidebar" style="width:420px">
+      <div class="group">
+        <div class="seg" id="an-mode" role="group" aria-label="Режим аналітики" style="margin-bottom:0">
+          <button data-mode="runs" class="active" title="графіки одного прогону, експорт, продовження">Прогони</button>
+          <button data-mode="compare" title="кілька прогонів на одному графіку; однаковий підпис = одна постановка з різними зернами">Порівняння</button>
+        </div>
+      </div>
+      <div class="group compare-only" id="cmp-panel">
+        <h3>Порівняння прогонів</h3>
+        <div class="row">
+          <label for="cmp-metric">Метрика</label>
+          <select id="cmp-metric">
+            <option value="caught_top10">спіймано серед топ-10</option>
+            <option value="caught_all">спіймано серед усієї популяції</option>
+            <option value="best_fitness">найкращий фітнес</option>
+          </select>
+        </div>
+        <p class="small muted" style="margin:4px 0 6px">Позначте прогони й дайте кожному підпис.
+          Прогони з однаковим підписом — одна постановка з різними зернами: на графіку
+          їхнє середнє і смуга min–max. Прогони без хижака показуються лише для
+          метрики фітнесу.</p>
+        <div class="runs" id="cmp-runs"><p class="small muted">завантаження…</p></div>
+        <div class="btns" style="margin-top:6px">
+          <button id="cmp-all" title="позначити всі прогони зі списку (підписи — за іменами прогонів)">Вибрати всі</button>
+          <button id="cmp-clear" title="зняти всі галочки">Зняти всі</button>
+          <button id="cmp-refresh" title="Перечитати GET /api/experiments">Оновити список</button>
+        </div>
+      </div>
+      <div class="group runs-only">
+        <h3>Прогони</h3>
+        <div class="seg" id="an-filter" role="group" aria-label="Які прогони показувати">
+          <button data-filter="visible" title="усі, крім прихованих">Не приховані</button>
+          <button data-filter="hidden" title="лише приховані">Приховані</button>
+          <button data-filter="all" title="усі прогони">Усі</button>
+        </div>
+        <div class="btns" style="margin-bottom:6px">
+          <button id="an-refresh" title="Перечитати GET /api/experiments">Оновити список</button>
+        </div>
+        <div class="runs" id="an-runs"><p class="small muted">завантаження…</p></div>
+        <p class="small muted" style="margin:6px 0 0">Тут і локальні прогони
+          (<span class="mono">experiments/runs/</span>), і ті, що є лише в архіві
+          (<span class="mono">experiments/archive/</span>, у git).</p>
+      </div>
+      <div class="group runs-only" id="an-actions" hidden>
+        <h3>Вибраний прогін</h3>
+        <div class="kv" id="an-kv"></div>
+        <div class="btns" style="margin-top:8px">
+          <button id="an-watch" class="primary" title="POST /api/preview {source: champion | best} — епізоди по колу, сцена повертається, як у навчанні">Переглянути наживо</button>
+        </div>
+        <h3 style="margin-top:10px">Експорт для дипломної</h3>
+        <div class="btns">
+          <a class="button" id="an-csv" download title="metrics.csv + час оцінки (§11)">CSV метрик</a>
+          <a class="button" id="an-pdf" download title="усі графіки, по сторінці на графік; друкований стиль">PDF графіків</a>
+          <a class="button" id="an-genome" download title="best_genome.json — рекорд прогону (GenomeJSON, §6.1)">Найкращий геном</a>
+        </div>
+        <div class="btns" style="margin-top:6px">
+          <select id="an-png-chart" title="PNG одного графіка, dpi 200">
+            <option value="fitness">фітнес</option>
+            <option value="diversity">різноманіття</option>
+            <option value="components">компоненти F</option>
+            <option value="caught">спіймані</option>
+          </select>
+          <a class="button" id="an-png" download>PNG графіка</a>
+        </div>
+        <p class="small muted" style="margin:6px 0 0">Копії графіків (PNG і PDF) також лягають у
+          <span class="mono">figures/</span> прогону.</p>
+        <h3 style="margin-top:10px">Продовження</h3>
+        <div class="row" style="gap:6px; align-items:center">
+          <label class="small muted" for="an-gens" title="generations: до якого покоління вести прогін">до покоління</label>
+          <input type="number" id="an-gens" min="1" max="100000" step="1" style="width:90px">
+          <button id="an-continue" title="POST /api/simulation/continue — з останнього чекпоінта, той самий run_id">Продовжити</button>
+        </div>
+        <div class="btns" style="margin-top:6px">
+          <button id="an-delete" class="danger" title="DELETE /api/experiments/{run_id} — видалити зупинений прогін з experiments/runs/; архівні (git) не видаляються">Видалити</button>
+          <button id="an-hide" title="PUT /api/experiments/{run_id}/hidden — лише прибирає зі списку; прогін і архів не змінюються">Приховати</button>
+          <button id="an-archive" title="POST /api/experiments/{run_id}/archive — скопіювати зупинений прогін в архів (git)">В архів</button>
+        </div>
+        <div class="small muted" id="an-msg" style="margin-top:6px"></div>
+      </div>
+    </aside>
+    <div class="charts runs-only" id="an-charts">
+      <div class="chart-card"><h3>Фітнес по поколіннях</h3><div class="chart-box"><canvas id="an-fitness"></canvas></div></div>
+      <div class="chart-card"><h3>Різноманіття популяції</h3><div class="chart-box"><canvas id="an-diversity"></canvas></div></div>
+      <div class="chart-card"><h3>Внесок компонентів у F найкращої особини</h3><div class="chart-box"><canvas id="an-components"></canvas></div></div>
+      <div class="chart-card"><h3>Частка спійманих епізодів</h3><div class="chart-box"><canvas id="an-caught"></canvas></div></div>
+      <p class="small muted" id="an-empty" hidden></p>
+    </div>
+    <div class="charts single compare-only" id="cmp-charts">
+      <div class="chart-card">
+        <h3 id="cmp-title">Порівняння</h3>
+        <div class="chart-box"><canvas id="cmp-chart"></canvas></div>
+        <p class="small muted" id="cmp-note" style="margin:6px 0 0"></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
